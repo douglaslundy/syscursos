@@ -20,6 +20,7 @@ const courseAccessInclude = {
       description: true,
       coverImageUrl: true,
       status: true,
+      parentId: true,
     },
   },
 } as const;
@@ -41,6 +42,18 @@ export async function listStudentCourseEnrollments(studentId: string) {
   });
 }
 
+export async function listChildCourseEnrollments(studentId: string, parentId: string) {
+  return prisma.enrollment.findMany({
+    where: { studentId, course: { parentId, status: CourseStatus.ACTIVE } },
+    orderBy: [{ course: { createdAt: "asc" } }, { course: { title: "asc" } }],
+    include: courseAccessInclude,
+  });
+}
+
+export async function findCourseSummary(courseId: string) {
+  return prisma.course.findUnique({ where: { id: courseId }, select: { id: true, title: true } });
+}
+
 export async function findEnrollmentForCourse(studentId: string, courseId: string) {
   return prisma.enrollment.findUnique({
     where: {
@@ -60,6 +73,7 @@ export async function findEnrollmentForCourse(studentId: string, courseId: strin
           coverImageUrl: true,
           status: true,
           producerId: true,
+          parentId: true,
         },
       },
     },

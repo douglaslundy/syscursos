@@ -11,7 +11,8 @@ import { ProgressBar } from "@/components/student/progress-bar";
 import { getCertificateState } from "@/server/services/certificate-service";
 import { getCourseFavoriteState } from "@/server/services/favorite-service";
 import { getCourseScheduleMode } from "@/server/services/study-plan-service";
-import { getStudentCourse } from "@/server/services/student-service";
+import { CourseCard } from "@/components/student/course-card";
+import { getStudentCourse, getStudentSubCourses } from "@/server/services/student-service";
 import { getLessonThumbnailUrl, getLessonVideoEmbed } from "@/server/services/youtube-service";
 import { studentCourseParamsSchema } from "@/server/validators/student";
 
@@ -37,10 +38,15 @@ export default async function StudentCoursePage(props: { params: Promise<Student
     return <CourseBlocked status={data.status} />;
   }
 
+  const { parent, subCourses } = await getStudentSubCourses(courseId, data.course.parentId);
+
   return (
     <section>
-      <Link className="text-sm font-medium text-copy-secondary hover:text-brand-primary" href="/app">
-        Voltar para cursos
+      <Link
+        className="text-sm font-medium text-copy-secondary hover:text-brand-primary"
+        href={parent ? `/app/courses/${parent.id}` : "/app"}
+      >
+        {parent ? `Voltar para ${parent.title}` : "Voltar para cursos"}
       </Link>
       <div className="mt-3 grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
         <div>
@@ -90,7 +96,27 @@ export default async function StudentCoursePage(props: { params: Promise<Student
           <ContinueLessonBlock card={data.continueLesson} context="course" />
         ) : null}
 
-        {data.modules.length === 0 ? (
+        {subCourses.length > 0 ? (
+          <div>
+            <h2 className="mb-3 text-base font-semibold text-copy-primary md:text-lg">Cursos ({subCourses.length})</h2>
+            <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+              {subCourses.map((c) => (
+                <CourseCard
+                  coverImageUrl={c.coverImageUrl}
+                  description={c.description}
+                  enrollmentStatus={c.enrollmentStatus}
+                  expiresAt={c.expiresAt}
+                  id={c.id}
+                  key={c.id}
+                  progress={c.progress}
+                  title={c.title}
+                />
+              ))}
+            </div>
+          </div>
+        ) : null}
+
+        {data.modules.length === 0 && subCourses.length > 0 ? null : data.modules.length === 0 ? (
           <EmptyState
             description="Assim que novos modulos ativos forem liberados, eles aparecerao neste curso."
             title="Nenhum modulo ativo"

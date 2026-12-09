@@ -145,6 +145,7 @@ model Course {
   id                 String              @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   organizationId     String              @map("organization_id") @db.Uuid
   producerId         String              @map("producer_id") @db.Uuid
+  parentId           String?             @map("parent_id") @db.Uuid
   title              String              @db.VarChar(180)
   slug               String              @unique @db.VarChar(200)
   description        String?
@@ -155,6 +156,8 @@ model Course {
   updatedAt          DateTime            @updatedAt @map("updated_at") @db.Timestamptz(6)
   organization       Organization        @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   producer           User                @relation("CourseProducer", fields: [producerId], references: [id], onDelete: Restrict)
+  parent             Course?             @relation("CourseTree", fields: [parentId], references: [id], onDelete: Restrict)
+  children           Course[]            @relation("CourseTree")
   modules            Module[]
   enrollments        Enrollment[]
   enrollmentRequests EnrollmentRequest[]
@@ -169,6 +172,7 @@ model Course {
   @@index([organizationId, producerId, status])
   @@index([isPublic, status])
   @@index([title])
+  @@index([parentId])
   @@map("courses")
 }
 

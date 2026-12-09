@@ -6,7 +6,7 @@ import { SearchForm } from "@/components/admin/search-form";
 import { DurationProgress } from "@/components/admin/duration-progress";
 import { SubmitButton } from "@/components/admin/submit-button";
 import { deleteCourseAction, saveCourseAction, scanCourseDurationsAction } from "@/server/actions/admin-content-actions";
-import { getCourses, getDurationCoverage } from "@/server/services/admin-service";
+import { getCourseOptions, getCourses, getDurationCoverage } from "@/server/services/admin-service";
 import { getPagination } from "@/server/validators/pagination";
 
 type CoursesPageProps = {
@@ -18,7 +18,7 @@ export const maxDuration = 60;
 export default async function CoursesPage(props: { searchParams: Promise<CoursesPageProps["searchParams"]> }) {
   const searchParams = await props.searchParams;
   const pagination = getPagination(searchParams);
-  const courses = await getCourses(pagination);
+  const [courses, courseOptions] = await Promise.all([getCourses(pagination), getCourseOptions()]);
   const coverage = await getDurationCoverage(courses.items.map((course) => course.id));
   const status = typeof searchParams?.status === "string" ? searchParams.status : undefined;
   const editId = getStringParam(searchParams, "editId");
@@ -52,9 +52,11 @@ export default async function CoursesPage(props: { searchParams: Promise<Courses
                   coverImageUrl: editingCourse.coverImageUrl ?? "",
                   status: editingCourse.status,
                   isPublic: editingCourse.isPublic,
+                  parentId: editingCourse.parentId ?? "",
                 }
               : undefined
           }
+          parents={courseOptions.filter((option) => !option.parentId)}
         />
       </div>
       <SearchForm query={pagination.query} />
@@ -73,7 +75,7 @@ export default async function CoursesPage(props: { searchParams: Promise<Courses
               <div>
                 <div className="text-xs text-muted-foreground">Status</div>
                 <div className="text-sm">
-                  {course.status} - {course.isPublic ? "Publico" : "Privado"}
+                  {course.status} - {course.isPublic ? "Publico" : "Privado"}{course.parent ? ` - dentro de ${course.parent.title}` : ""}
                 </div>
               </div>
             </div>
@@ -175,10 +177,12 @@ type CourseFormProps = {
     coverImageUrl: string;
     status: string;
     isPublic: boolean;
+    parentId: string;
   };
+  parents: Array<{ id: string; title: string }>;
 };
 
-function CourseForm({ course }: CourseFormProps) {
+function CourseForm({ course, parents }: CourseFormProps) {
   return (
     <form
       action={saveCourseAction}
@@ -214,6 +218,21 @@ function CourseForm({ course }: CourseFormProps) {
       >
         <option value="false">Privado (matricula manual)</option>
         <option value="true">Publico (aparece em /cursos)</option>
+      </select>
+      <select
+        aria-label="Curso pai"
+        className="rounded-md border px-3 py-2 text-sm outline-none md:col-span-4"
+        defaultValue={course?.parentId ?? ""}
+        name="parentId"
+      >
+        <option value="">Curso de topo (sem curso pai)</option>
+        {parents
+          .filter((parent) => parent.id !== course?.id)
+          .map((parent) => (
+            <option key={parent.id} value={parent.id}>
+              Dentro de: {parent.title}
+            </option>
+          ))}
       </select>
       <textarea
         className="rounded-md border px-3 py-2 text-sm outline-none md:col-span-4"

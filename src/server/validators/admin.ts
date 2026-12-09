@@ -37,6 +37,8 @@ export const courseSchema = z.object({
   coverImageUrl: optionalHttpsUrlSchema,
   status: z.nativeEnum(CourseStatus).default(CourseStatus.ACTIVE),
   isPublic: z.enum(["true", "false"]).default("false").transform((value) => value === "true"),
+  // "" (campo vazio do formulario) = curso de topo.
+  parentId: z.preprocess((value) => (value === "" ? null : value), uuidSchema.nullable().optional()),
 });
 
 export const moduleSchema = z.object({

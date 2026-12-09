@@ -27,6 +27,7 @@ export async function listCourses(
       skip: offset(args),
       take: args.pageSize,
       include: {
+        parent: { select: { title: true } },
         _count: {
           select: { modules: true, enrollments: true },
         },
@@ -46,7 +47,7 @@ export async function listCourseOptions(
   return prisma.course.findMany({
     where: scopedCourseWhere(organizationId, actorUserId, actorRole),
     orderBy: { title: "asc" },
-    select: { id: true, title: true },
+    select: { id: true, title: true, parentId: true },
   });
 }
 
@@ -67,6 +68,7 @@ export async function upsertCourse(
         coverImageUrl: input.coverImageUrl,
         status: input.status,
         isPublic: input.isPublic,
+        parentId: input.id === input.parentId ? null : input.parentId,
       },
     });
   }
@@ -81,6 +83,7 @@ export async function upsertCourse(
       coverImageUrl: input.coverImageUrl,
       status: input.status ?? CourseStatus.ACTIVE,
       isPublic: input.isPublic,
+      parentId: input.parentId ?? null,
     },
   });
 }

@@ -46,7 +46,26 @@ export async function getStudentDashboard() {
   const studentId = await requireStudentProfileId();
   const enrollments = await repository.listStudentCourseEnrollments(studentId);
 
-  const courses = await buildStudentCourseCards(studentId, enrollments);
+  const allCards = await buildStudentCourseCards(studentId, enrollments);
+  // Subcursos so aparecem dentro do curso pai; o progresso do pai soma o dos filhos.
+  const parentOf = new Map(enrollments.map((e) => [e.courseId, e.course.parentId]));
+  const sums = new Map<string, { completedLessons: number; totalLessons: number }>();
+
+  for (const card of allCards) {
+    const parentId = parentOf.get(card.id);
+    if (!parentId) continue;
+    const sum = sums.get(parentId) ?? { completedLessons: 0, totalLessons: 0 };
+    sum.completedLessons += card.progress.completedLessons;
+    sum.totalLessons += card.progress.totalLessons;
+    sums.set(parentId, sum);
+  }
+
+  const courses = allCards
+    .filter((card) => !parentOf.get(card.id))
+    .map((card) => {
+      const sum = sums.get(card.id);
+      return sum ? { ...card, progress: calculateCourseProgress(sum.completedLessons, sum.totalLessons) } : card;
+    });
 
   const continueLesson = await resolveContinueLessonCard(studentId, enrollments.map((enrollment) => enrollment.courseId));
 
@@ -83,6 +102,16 @@ export async function buildStudentCourseCards(
   });
 
   return courses;
+}
+
+export async function getStudentSubCourses(courseId: string, parentId: string | null) {
+  const studentId = await requireStudentProfileId();
+  const [children, parent] = await Promise.all([
+    repository.listChildCourseEnrollments(studentId, courseId),
+    parentId ? repository.findCourseSummary(parentId) : null,
+  ]);
+
+  return { parent, subCourses: await buildStudentCourseCards(studentId, children) };
 }
 
 export async function getStudentCourse(courseId: string) {
