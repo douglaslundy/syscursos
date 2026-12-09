@@ -52,6 +52,9 @@ const COURSES: Array<[string, string]> = [
   ["Libras Intensive", "Libras Intensive - Libras Academy"],
   ["MARTE - DESVENDANDO", "Marte - Desvendando os Mistérios do Planeta Vermelho - Sérgio Sacani"],
   ["Mitologia Nórdica", "Mitologia Nórdica - Neil Gaiman (by Analytic)"],
+  ["Super Poder Org", "Super Poder Orgástico - João Vitor"],
+  ["Treino Positivo", "Treino Positivo 2.0"],
+  ["Metodo Tatuador PRO", "O Maior Curso de Tatuagem - Método Tatuador PRO"],
 ];
 
 const nfc = (s: string) => s.normalize("NFC");
@@ -60,7 +63,7 @@ const nat = (a: string, b: string) => a.localeCompare(b, "pt", { numeric: true, 
 const stem = (name: string) => nfc(name).replace(/\.[^.]{1,5}$/, "").replace(/\s+/g, " ").trim();
 const slugify = (s: string) => norm(s).replace(/ /g, "-").slice(0, 190);
 
-function build(files: Node[]): { modules: Module[]; exceptions: Node[] } {
+export function build(files: Node[]): { modules: Module[]; exceptions: Node[] } {
   // Arquivos soltos na raiz com prefixo "NN.MMM" (ex.: Libras) viram um modulo por NN.
   const visible = files
     .filter((f) => !f.path.some((p) => p.startsWith(".")))
@@ -168,7 +171,7 @@ function catalog(title: string, modules: Module[], exceptions: Node[]) {
   return out.join("\n");
 }
 
-(async () => {
+async function main() {
   const all = JSON.parse(readFileSync(process.argv[2], "utf8")) as Record<string, Node[]>;
   const apply = process.argv.includes("--run");
   const prisma = new PrismaClient();
@@ -236,7 +239,11 @@ function catalog(title: string, modules: Module[], exceptions: Node[]) {
   }
 
   await prisma.$disconnect();
-})().catch((error) => {
-  console.error(error);
-  process.exitCode = 1;
-});
+}
+
+if (!process.env.IMPORT_LIB) {
+  main().catch((error) => {
+    console.error(error);
+    process.exitCode = 1;
+  });
+}
