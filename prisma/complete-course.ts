@@ -26,12 +26,17 @@ async function main() {
   console.log(`${apply ? "OK " : "DRY"} modulos desejados ${modules.length} (existentes ${existing.length}); aulas a criar ${addLessons}`);
   if (!apply) return prisma.$disconnect();
 
-  await prisma.$transaction(
-    async (tx) => {
+  // So renumera aulas dos modulos que ganham aula nova (cursos grandes estouram o tempo da transacao).
+  const touched = new Set(modules.filter((m) => m.lessons.some((l) => !lessonByUrl.has(l.url))).map((m) => m.title));
+
+  // Sem transacao interativa: cursos grandes passam do limite; os passos sao idempotentes (reexecutar completa).
+  {
+    const tx = prisma;
+    {
       // libera as posicoes (unique) antes de renumerar
       for (const [i, m] of existing.entries()) {
         await tx.module.update({ where: { id: m.id }, data: { position: 10_000 + i } });
-        for (const [j, l] of m.lessons.entries()) await tx.lesson.update({ where: { id: l.id }, data: { position: 10_000 + j } });
+        if (touched.has(m.title)) for (const [j, l] of m.lessons.entries()) await tx.lesson.update({ where: { id: l.id }, data: { position: 10_000 + j } });
       }
 
       for (const [mi, m] of modules.entries()) {
@@ -41,6 +46,8 @@ async function main() {
           const created = await tx.module.create({ data: { courseId: course.id, title: m.title, position: mi + 1, status: "ACTIVE" }, select: { id: true } });
           mod = { id: created.id, title: m.title, lessons: [] };
         }
+
+        if (!touched.has(m.title)) continue;
 
         for (const [li, l] of m.lessons.entries()) {
           const have = lessonByUrl.get(l.url);
@@ -61,9 +68,8 @@ async function main() {
           }
         }
       }
-    },
-    { timeout: 300_000 },
-  );
+    }
+  }
   await prisma.$disconnect();
 }
 
