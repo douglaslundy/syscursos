@@ -137,8 +137,20 @@ model StudentProfile {
   studyStartMinute      Int                  @default(1140) @map("study_start_minute")
   studyEndMinute        Int                  @default(1260) @map("study_end_minute")
   producers             ProducerStudent[]    @relation("ProducerStudentStudent")
+  alexaAccess           AlexaAccess?
 
   @@map("student_profiles")
+}
+
+// Codigo de acesso da skill de estudos na Alexa. O id e o "access" que a Alexa guarda; renovar o codigo troca o id.
+model AlexaAccess {
+  id        String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  studentId String         @unique @map("student_id") @db.Uuid
+  codeHash  String         @unique @map("code_hash") @db.VarChar(64)
+  createdAt DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+  student   StudentProfile @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@map("alexa_access")
 }
 
 model Course {

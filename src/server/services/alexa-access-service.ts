@@ -1,0 +1,84 @@
+import { createHmac, randomInt } from "node:crypto";
+
+import { prisma } from "@/lib/db/prisma";
+import { hitGlobal } from "@/server/security/rate-limit";
+import { requireStudentProfileId } from "@/server/services/student-service";
+
+const MAX_LOGIN_ATTEMPTS = 10;
+const LOGIN_WINDOW_MS = 15 * 60_000;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export type AlexaLogin = { ok: true; access: string; name: string } | { ok: false; error: "invalid_code" | "rate_limited" };
+
+// HMAC: com so 6 digitos, um hash sem segredo seria quebrado por forca bruta a partir de um dump do banco.
+function hashCode(code: string) {
+  const secret = process.env.ALEXA_CODE_SECRET ?? "";
+
+  if (secret.length < 32) throw new Error("ALEXA_CODE_SECRET ausente ou curto (minimo 32 caracteres).");
+
+  return createHmac("sha256", secret).update(code).digest("hex");
+}
+
+async function activeProfile(studentId: string) {
+  const profile = await prisma.studentProfile.findUnique({ where: { id: studentId }, select: { id: true, user: { select: { name: true, status: true, accessExpiresAt: true } } } });
+
+  if (!profile || profile.user.status !== "ACTIVE") return null;
+  if (profile.user.accessExpiresAt && profile.user.accessExpiresAt.getTime() <= Date.now()) return null;
+
+  return profile;
+}
+
+// Aluno logado: um codigo por aluno. Renovar cria uma linha nova (id novo), o que derruba a Alexa conectada com o codigo antigo.
+export async function generateAlexaCode() {
+  const studentId = await requireStudentProfileId();
+  const draw = () => String(randomInt(1_000_000)).padStart(6, "0");
+  let code = draw();
+  let codeHash = hashCode(code);
+
+  await prisma.alexaAccess.deleteMany({ where: { studentId } });
+
+  for (let attempt = 1; ; attempt++) {
+    try {
+      await prisma.alexaAccess.create({ data: { studentId, codeHash } });
+      return { code };
+    } catch (error) {
+      if ((error as { code?: string }).code !== "P2002" || attempt >= 5) throw error;
+      code = draw();
+      codeHash = hashCode(code);
+    }
+  }
+}
+
+export async function deleteAlexaCode() {
+  const studentId = await requireStudentProfileId();
+
+  await prisma.alexaAccess.deleteMany({ where: { studentId } });
+}
+
+export async function getAlexaStatus() {
+  const studentId = await requireStudentProfileId();
+  const row = await prisma.alexaAccess.findUnique({ where: { studentId }, select: { createdAt: true } });
+
+  return { active: Boolean(row), createdAt: row?.createdAt.toISOString() ?? null };
+}
+
+// `client` identifica o aparelho (hash do userId da Alexa) para limitar tentativas.
+export async function loginByAlexaCode(rawCode: string, client: string): Promise<AlexaLogin> {
+  if (!(await hitGlobal(`alexa-login:${client}`, MAX_LOGIN_ATTEMPTS, LOGIN_WINDOW_MS))) return { ok: false, error: "rate_limited" };
+
+  const code = rawCode.replace(/\D/g, "");
+  const row = code.length === 6 ? await prisma.alexaAccess.findUnique({ where: { codeHash: hashCode(code) }, select: { id: true, studentId: true } }) : null;
+  const profile = row ? await activeProfile(row.studentId) : null;
+
+  if (!row || !profile) return { ok: false, error: "invalid_code" };
+
+  return { ok: true, access: row.id, name: profile.user.name?.trim().split(/\s+/)[0] ?? "aluno" };
+}
+
+export async function findStudentByAccess(access: string) {
+  if (!UUID.test(access)) return null;
+
+  const row = await prisma.alexaAccess.findUnique({ where: { id: access }, select: { studentId: true } });
+
+  return row ? ((await activeProfile(row.studentId))?.id ?? null) : null;
+}
