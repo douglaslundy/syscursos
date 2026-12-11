@@ -1,10 +1,12 @@
 import { Feedback } from "@/components/admin/feedback";
 import { TimeInput } from "@/components/ui/time-input";
+import { AlexaAccessPanel } from "@/components/student/alexa-access-panel";
 import { WhatsappLinkPanel } from "@/components/student/whatsapp-link-panel";
 import { saveOwnStudentProfileAction } from "@/server/actions/student-actions";
 import { savePlaybackRateFormAction } from "@/server/actions/study-actions";
 import { saveStudyPreferencesAction } from "@/server/actions/study-plan-actions";
 import { PLAYBACK_RATES } from "@/lib/study/playback";
+import { getAlexaStatus } from "@/server/services/alexa-access-service";
 import { getOwnStudentProfile } from "@/server/services/student-service";
 import { getPlaybackRate } from "@/server/services/study-stats-service";
 import { getWhatsappStatus } from "@/server/services/whatsapp-link-service";
@@ -21,7 +23,7 @@ function toClock(minute: number) {
 
 export default async function StudentMePage(props: { searchParams: Promise<StudentMePageProps["searchParams"]> }) {
   const searchParams = await props.searchParams;
-  const [profile, playbackRate, whatsapp] = await Promise.all([getOwnStudentProfile(), getPlaybackRate().catch(() => 1), getWhatsappStatus().catch(() => ({ linked: false, masked: null }))]);
+  const [profile, playbackRate, whatsapp, alexa] = await Promise.all([getOwnStudentProfile(), getPlaybackRate().catch(() => 1), getWhatsappStatus().catch(() => ({ linked: false, masked: null })), getAlexaStatus().catch(() => ({ active: false, createdAt: null }))]);
   const status = typeof searchParams?.status === "string" ? searchParams.status : undefined;
 
   return (
@@ -103,6 +105,7 @@ export default async function StudentMePage(props: { searchParams: Promise<Stude
       </form>
 
       <WhatsappLinkPanel linked={whatsapp.linked} masked={whatsapp.masked} />
+      <AlexaAccessPanel active={alexa.active} createdAt={alexa.createdAt} />
     </section>
   );
 }
