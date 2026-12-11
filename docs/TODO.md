@@ -972,3 +972,9 @@ Observacao 2026-05-10: a capa de modulo foi removida do banco por requisito post
 - [x] Agente travou ~10 min no quiz (2026-10-26): a regeneracao dos quizzes trocou perguntas no meio de uma sessao ja aberta; `check_answer`/`submit_quiz` nao achavam as perguntas antigas e o agente ficou sem saida. Agora devolvem `stale_session` e o prompt manda reiniciar a sessao pedindo so as perguntas que faltam (continua a numeracao), nunca repetir chamada que falhou e nunca ficar em silencio. Servidor medido: start_session ~0,6 s, check_answer ~0,4 s.
 
 - [x] Agente ignorou `source`/`context` (2026-10-26): o servidor ja devolvia os dois, mas dependia de o OpenClaw seguir o prompt. Agora o servidor monta o texto pronto (`display`: N/total - Curso - Aula, contexto em italico, enunciado, alternativas; tambem no cartao do baralho e no feedback do `check_answer`) e a descricao da propria tool manda enviar `display` como veio, o que vale mesmo com prompt antigo.
+
+## Acesso pela Alexa (2026-12-11)
+
+- [x] Codigo de 6 digitos em "Meus dados" (gerar, renovar, excluir) e canal proprio no `/api/mcp` com `ALEXA_AGENT_TOKEN`.
+- [ ] Publicar: definir `ALEXA_AGENT_TOKEN` e `ALEXA_CODE_SECRET` na Vercel, rodar `npx prisma migrate deploy`, mesclar `feat/alexa`.
+- [ ] Testar o fluxo real num aparelho com Alexa.

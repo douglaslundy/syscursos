@@ -803,3 +803,7 @@ Todos os 4 já estão em produção na Vercel (`syscursos`, team `douglaslundys-
 ### Ao retomar com "continue"
 
 Ler esta seção + a seção equivalente em `docs/TODO.md` ("Ajuste 2026-08-19/20"), confirmar com o usuário se ainda quer seguir pelo item 2 (admin) ou pelo item 1 (porta 6643, depende de acesso do usuário ao painel do provedor da VPS) antes de implementar qualquer coisa nova.
+
+## Atualizacao 2026-12-11 - Acesso pela Alexa
+- Branch `feat/alexa`, ainda nao publicada: `alexa-access-service.ts`, canal Alexa em `agent-auth.ts`/`mcp-handler.ts`, painel em `/app/me`, migration `20261211120000_alexa_access`.
+- Variaveis novas: `ALEXA_AGENT_TOKEN`, `ALEXA_CODE_SECRET` (ver `.env.example`).

@@ -42,6 +42,16 @@ export async function hitGlobal(key: string, max: number, windowMs: number) {
   }
 }
 
+// Consulta o limite sem contar uma nova tentativa.
+export async function isLimited(key: string, max: number, windowMs: number) {
+  try {
+    return (await prisma.rateLimitEvent.count({ where: { key, createdAt: { gte: new Date(Date.now() - windowMs) } } })) >= max;
+  } catch (error) {
+    console.error("Rate limit store failed; using in-memory counter.", error);
+    return (buckets.get(key) ?? []).filter((time) => Date.now() - time < windowMs).length >= max;
+  }
+}
+
 export function resetRateLimits() {
   buckets.clear();
 }

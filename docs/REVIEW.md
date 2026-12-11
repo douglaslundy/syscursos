@@ -3569,3 +3569,9 @@ Aplicar migration em ambiente homologado (nao producao) e validar fluxo completo
 - Onde: feedback e logica de servidor (SysCursos: `revealAnswer`, `checkQuizAnswer`, `checkCourseQuizAnswer`, `checkExternalQuizAnswer`, tool `check_answer`); menu inicial e conversa ficam no prompt do OpenClaw (`docs/OPENCLAW-AGENT-PROMPT.md`), sem codigo no OpenClaw.
 - Seguranca: o gabarito de UMA pergunta so sai depois de o aluno escolher e so para aula concluida / curso do aluno / caderno proprio; nada e gravado na checagem (nota e revisao saem no envio final). Prova final nao ganha feedback.
 - Verificado: tsc, lint, testes. Nao verificado: telas no navegador logado, fluxo real no OpenClaw/WhatsApp.
+
+## Acesso pela Alexa (2026-12-11)
+
+- Revisao independente da branch: nenhum achado critico. Corrigido aqui: forca bruta do codigo (limite total de 30 codigos errados por hora, alem do limite por aparelho).
+- Pendente (menor): se `ALEXA_AGENT_TOKEN` for igual a `AGENT_API_TOKEN`, o pedido cai no canal do WhatsApp; usar valores diferentes. Reenvio de quiz apos timeout pode gravar a tentativa duas vezes.
+- Verificado: lint, typecheck, testes unitarios, `npm run build`. Nao verificado: migration em banco real, tela no navegador, aparelho com Alexa.

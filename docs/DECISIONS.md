@@ -1750,3 +1750,9 @@ O arquivo `POLICIA RODOVIARIA FEDERAL GRAN CURSOS.txt` contém 25 módulos e 1.2
 - Feature flag: nenhuma nova; as rotas ficam sob `/app/notebooks` e herdam `requireFeature("notebooks")`.
 - Quiz externo agenda as questoes na revisao externa, mas nao guarda tentativas (sem historico de notas). Revisao externa e uma fila separada de `/app/review`.
 - Overflow horizontal no celular: html/body com overflow-x clip, viewport explicito (device-width, sem travar zoom), min-width:0 em main/inputs, max-width em midia/pre; largura fixa da trilha de aulas (360px) so em lg; tooltip de tecnicas fora do layout quando oculto; grid de cadernos com minmax(0,1fr).
+
+## 2026-12-11 - Acesso pela Alexa
+
+- Token separado (`ALEXA_AGENT_TOKEN`) que so aceita `access` por aluno: nunca telefone, `link_whatsapp` ou `due_reminders`.
+- O codigo de 6 digitos e guardado so como HMAC (`ALEXA_CODE_SECRET`); renovar ou excluir derruba o acesso.
+- Limite total de codigos errados no banco porque o identificador do aparelho muda ao reativar a skill. Custo aceito: erros de proposito podem travar o login de todos por ate 1 hora.

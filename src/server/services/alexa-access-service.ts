@@ -1,11 +1,15 @@
 import { createHmac, randomInt } from "node:crypto";
 
 import { prisma } from "@/lib/db/prisma";
-import { hitGlobal } from "@/server/security/rate-limit";
+import { hitGlobal, isLimited } from "@/server/security/rate-limit";
 import { requireStudentProfileId } from "@/server/services/student-service";
 
 const MAX_LOGIN_ATTEMPTS = 10;
 const LOGIN_WINDOW_MS = 15 * 60_000;
+// Soma de todos os aparelhos: o userId da Alexa muda ao reativar a skill, entao o limite por aparelho sozinho nao segura forca bruta.
+// shortcut: quem errar de proposito trava o login de todos por ate 1 hora; se acontecer, trocar o codigo por um maior.
+const MAX_TOTAL_FAILURES = 30;
+const FAILURE_WINDOW_MS = 60 * 60_000;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export type AlexaLogin = { ok: true; access: string; name: string } | { ok: false; error: "invalid_code" | "rate_limited" };
@@ -64,13 +68,17 @@ export async function getAlexaStatus() {
 
 // `client` identifica o aparelho (hash do userId da Alexa) para limitar tentativas.
 export async function loginByAlexaCode(rawCode: string, client: string): Promise<AlexaLogin> {
+  if (await isLimited("alexa-login-fail", MAX_TOTAL_FAILURES, FAILURE_WINDOW_MS)) return { ok: false, error: "rate_limited" };
   if (!(await hitGlobal(`alexa-login:${client}`, MAX_LOGIN_ATTEMPTS, LOGIN_WINDOW_MS))) return { ok: false, error: "rate_limited" };
 
   const code = rawCode.replace(/\D/g, "");
   const row = code.length === 6 ? await prisma.alexaAccess.findUnique({ where: { codeHash: hashCode(code) }, select: { id: true, studentId: true } }) : null;
   const profile = row ? await activeProfile(row.studentId) : null;
 
-  if (!row || !profile) return { ok: false, error: "invalid_code" };
+  if (!row || !profile) {
+    await hitGlobal("alexa-login-fail", MAX_TOTAL_FAILURES, FAILURE_WINDOW_MS);
+    return { ok: false, error: "invalid_code" };
+  }
 
   return { ok: true, access: row.id, name: profile.user.name?.trim().split(/\s+/)[0] ?? "aluno" };
 }
