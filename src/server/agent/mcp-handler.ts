@@ -1,8 +1,9 @@
 import { z } from "zod";
 
-import { authenticateGateway } from "@/server/agent/agent-auth";
+import { authenticateGateway, type AgentChannel } from "@/server/agent/agent-auth";
 import { AGENT_TOOLS, callAgentTool } from "@/server/agent/agent-tools";
 import { runAsAgentStudent } from "@/server/auth/agent-context";
+import { findStudentByAccess, loginByAlexaCode } from "@/server/services/alexa-access-service";
 import { getDisabledFeatures, isFeatureEnabled } from "@/server/services/feature-service";
 import { collectDueAgentReminders } from "@/server/services/reminder-config-service";
 import { hitGlobal } from "@/server/security/rate-limit";
@@ -15,6 +16,8 @@ const MAX_CALLS_PER_PHONE_PER_MINUTE = 60;
 const message = z.object({ jsonrpc: z.literal("2.0"), id: z.union([z.string(), z.number()]).optional(), method: z.string(), params: z.unknown().optional() });
 const callParams = z.object({ name: z.string(), arguments: z.unknown().optional() });
 const linkArgs = z.object({ phone: z.string().min(1).max(64), code: z.string().min(1).max(32) });
+const loginArgs = z.object({ code: z.string().min(1).max(32), client: z.string().min(1).max(64) });
+const accessProperty = { type: "string", description: "Valor `access` devolvido por alexa_login." };
 const phoneProperty = { type: "string", description: "Telefone do remetente, exatamente como o canal do WhatsApp informa (ex.: 5511999998888). Nunca use outro número." };
 
 const LINK_TOOL = {
@@ -29,19 +32,59 @@ const REMINDERS_TOOL = {
   inputSchema: { type: "object", properties: {} },
 };
 
+const ALEXA_LOGIN_TOOL = {
+  name: "alexa_login",
+  description: "Troca o código de 6 dígitos que o aluno gerou no site (Meus dados > Alexa) pelo `access` usado nas demais chamadas.",
+  inputSchema: { type: "object", properties: { code: { type: "string" }, client: { type: "string", description: "Identificador do aparelho, para limitar tentativas." } }, required: ["code", "client"] },
+};
+
 const json = (body: unknown, status = 200) => Response.json(body, { status });
 const rpcError = (id: string | number | null, code: number, text: string, status = 200) => json({ jsonrpc: "2.0", id, error: { code, message: text } }, status);
 const toolResult = (id: string | number, payload: unknown, isError: boolean) => json({ jsonrpc: "2.0", id, result: { isError, content: [{ type: "text", text: JSON.stringify(payload) }] } });
 
-// Toda tool recebe o telefone do remetente; ele é removido antes de a tool validar a própria entrada.
-const withPhone = (tool: { name: string; description: string; inputSchema: { type: "object"; properties: Record<string, unknown>; required?: string[] } }) => ({
+// Toda tool recebe a identificação do aluno (phone ou access); ela é removida antes de a tool validar a própria entrada.
+const withIdentity = (key: string, property: unknown) => (tool: { name: string; description: string; inputSchema: { type: "object"; properties: Record<string, unknown>; required?: string[] } }) => ({
   name: tool.name,
   description: tool.description,
-  inputSchema: { ...tool.inputSchema, properties: { phone: phoneProperty, ...tool.inputSchema.properties }, required: ["phone", ...(tool.inputSchema.required ?? [])] },
+  inputSchema: { ...tool.inputSchema, properties: { [key]: property, ...tool.inputSchema.properties }, required: [key, ...(tool.inputSchema.required ?? [])] },
 });
 
-async function callTool(id: string | number, name: string, rawArgs: unknown) {
+async function runForStudent(id: string | number, studentId: string, name: string, args: Record<string, unknown>) {
+  if (!(await hitGlobal(`agent-phone:${studentId}`, MAX_CALLS_PER_PHONE_PER_MINUTE, 60_000))) return toolResult(id, { error: "rate_limited" }, true);
+
+  const result = await runAsAgentStudent(studentId, () => callAgentTool(name, args));
+
+  return toolResult(id, result.ok ? result.data : { error: result.error, ...(result.details ? { details: result.details } : {}) }, !result.ok);
+}
+
+// Alexa: nunca identifica por telefone, para o token dela não alcançar alunos que não deram o código.
+async function callAlexaTool(id: string | number, name: string, args: Record<string, unknown>) {
+  if (name === "link_whatsapp" || name === "due_reminders") return toolResult(id, { error: "forbidden" }, true);
+
+  if (name === "alexa_login") {
+    const parsed = loginArgs.safeParse(args);
+
+    if (!parsed.success) return toolResult(id, { error: "invalid_input" }, true);
+
+    const result = await loginByAlexaCode(parsed.data.code, parsed.data.client);
+
+    return result.ok ? toolResult(id, { access: result.access, name: result.name }, false) : toolResult(id, { error: result.error }, true);
+  }
+
+  const { access, ...rest } = args;
+
+  delete rest.phone;
+
+  const studentId = typeof access === "string" ? await findStudentByAccess(access) : null;
+
+  return studentId ? runForStudent(id, studentId, name, rest) : toolResult(id, { error: "not_linked" }, true);
+}
+
+async function callTool(id: string | number, channel: AgentChannel, name: string, rawArgs: unknown) {
   const args = rawArgs && typeof rawArgs === "object" ? (rawArgs as Record<string, unknown>) : {};
+
+  if (channel === "alexa") return callAlexaTool(id, name, args);
+
   const { phone, ...rest } = args;
   const phoneText = typeof phone === "string" ? phone : "";
 
@@ -64,11 +107,8 @@ async function callTool(id: string | number, name: string, rawArgs: unknown) {
   const studentId = phoneText ? await findStudentByPhone(phoneText) : null;
 
   if (!studentId) return toolResult(id, { error: "not_linked", hint: "Peça ao aluno o código gerado no site (Meus dados > WhatsApp) e use link_whatsapp." }, true);
-  if (!(await hitGlobal(`agent-phone:${studentId}`, MAX_CALLS_PER_PHONE_PER_MINUTE, 60_000))) return toolResult(id, { error: "rate_limited" }, true);
 
-  const result = await runAsAgentStudent(studentId, () => callAgentTool(name, rest));
-
-  return toolResult(id, result.ok ? result.data : { error: result.error, ...(result.details ? { details: result.details } : {}) }, !result.ok);
+  return runForStudent(id, studentId, name, rest);
 }
 
 export async function handleMcpPost(request: Request): Promise<Response> {
@@ -107,13 +147,18 @@ export async function handleMcpPost(request: Request): Promise<Response> {
       return json({ jsonrpc: "2.0", id, result: {} });
     case "tools/list": {
       const disabled = await getDisabledFeatures();
+      const enabled = AGENT_TOOLS.filter((tool) => !disabled.has(`agent:${tool.name}`));
+      const tools =
+        auth.channel === "alexa"
+          ? [ALEXA_LOGIN_TOOL, ...enabled.map(withIdentity("access", accessProperty))]
+          : [LINK_TOOL, ...(disabled.has("agent:due_reminders") ? [] : [REMINDERS_TOOL]), ...enabled.map(withIdentity("phone", phoneProperty))];
 
-      return json({ jsonrpc: "2.0", id, result: { tools: [LINK_TOOL, ...(disabled.has("agent:due_reminders") ? [] : [REMINDERS_TOOL]), ...AGENT_TOOLS.filter((tool) => !disabled.has(`agent:${tool.name}`)).map(withPhone)] } });
+      return json({ jsonrpc: "2.0", id, result: { tools } });
     }
     case "tools/call": {
       const call = callParams.safeParse(params);
 
-      return call.success ? callTool(id, call.data.name, call.data.arguments) : rpcError(id, -32602, "Invalid params");
+      return call.success ? callTool(id, auth.channel, call.data.name, call.data.arguments) : rpcError(id, -32602, "Invalid params");
     }
     default:
       return rpcError(id, -32601, "Method not found");

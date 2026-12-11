@@ -2,22 +2,32 @@ import { createHash, timingSafeEqual } from "node:crypto";
 
 import { hitGlobal } from "@/server/security/rate-limit";
 
-export type GatewayAuth = { ok: true } | { ok: false; status: 401 | 429 | 503; error: string };
+export type AgentChannel = "whatsapp" | "alexa";
+export type GatewayAuth = { ok: true; channel: AgentChannel } | { ok: false; status: 401 | 429 | 503; error: string };
 
 const MIN_TOKEN_LENGTH = 32;
 const MAX_CALLS_PER_MINUTE = 300;
 const digest = (value: string) => createHash("sha256").update(value).digest();
 
-// Quem chama /api/mcp é a gateway do OpenClaw (token único em AGENT_API_TOKEN). O aluno é identificado depois, pelo telefone vinculado.
+// Quem chama /api/mcp: a gateway do OpenClaw (AGENT_API_TOKEN, aluno identificado pelo telefone) ou a skill da Alexa
+// (ALEXA_AGENT_TOKEN, aluno identificado pelo access do codigo de 6 digitos). O token define o canal.
 export async function authenticateGateway(request: Request): Promise<GatewayAuth> {
-  const token = process.env.AGENT_API_TOKEN ?? "";
+  const tokens: Array<[AgentChannel, string]> = [
+    ["whatsapp", process.env.AGENT_API_TOKEN ?? ""],
+    ["alexa", process.env.ALEXA_AGENT_TOKEN ?? ""],
+  ];
+  const configured = tokens.filter(([, token]) => token.length >= MIN_TOKEN_LENGTH);
 
-  if (token.length < MIN_TOKEN_LENGTH) return { ok: false, status: 503, error: "Agent API not configured" };
+  if (!configured.length) return { ok: false, status: 503, error: "Agent API not configured" };
 
   const sent = /^Bearer (.+)$/.exec(request.headers.get("authorization") ?? "")?.[1] ?? "";
+  const channel = configured.find(([, token]) => timingSafeEqual(digest(sent), digest(token)))?.[0];
 
-  if (!timingSafeEqual(digest(sent), digest(token))) return { ok: false, status: 401, error: "Unauthorized" };
-  if (!(await hitGlobal("agent-mcp", MAX_CALLS_PER_MINUTE, 60_000))) return { ok: false, status: 429, error: "Too many requests" };
+  if (!channel) return { ok: false, status: 401, error: "Unauthorized" };
 
-  return { ok: true };
+  const bucket = channel === "alexa" ? "agent-mcp:alexa" : "agent-mcp";
+
+  if (!(await hitGlobal(bucket, MAX_CALLS_PER_MINUTE, 60_000))) return { ok: false, status: 429, error: "Too many requests" };
+
+  return { ok: true, channel };
 }
