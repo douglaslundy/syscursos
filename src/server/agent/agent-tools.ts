@@ -2,6 +2,7 @@ import { z } from "zod";
 
 import type { QuizQuestion } from "@/lib/ai/quiz";
 
+import { getAgentHiddenCourseIds } from "@/server/auth/agent-context";
 import { matchAnswer, suggestGrade } from "@/lib/study/answer-match";
 import { DEFAULT_QUIZ_QUESTIONS } from "@/lib/study/quiz-pick";
 import { generateAiContent, listLessonAiItems } from "@/server/services/ai/ai-content-service";
@@ -111,7 +112,10 @@ export const AGENT_TOOLS: AgentTool[] = [
     schema: listCourses,
     run: async (args: z.infer<typeof listCourses>) => {
       const { courses } = await getStudentDashboard();
-      const available = courses.filter((course) => course.enrollmentStatus === "AVAILABLE");
+      const hidden = getAgentHiddenCourseIds();
+      // Na Alexa, quiz e revisão só mostram os cursos que o aluno marcou para revisão.
+      const reviewOnly = args.kind === "quiz" || args.kind === "review";
+      const available = courses.filter((course) => course.enrollmentStatus === "AVAILABLE" && !(reviewOnly && hidden.has(course.id)));
       const shape = (course: (typeof available)[number], pending?: number) => ({ courseId: course.id, title: course.title, percent: course.progress.percentage, completedLessons: course.progress.completedLessons, totalLessons: course.progress.totalLessons, ...(pending === undefined ? {} : { pending }) });
 
       if (!args.scope || !args.kind) return ok({ courses: available.filter((course) => args.includeFinished || course.progress.percentage < 100).map((course) => shape(course)) });

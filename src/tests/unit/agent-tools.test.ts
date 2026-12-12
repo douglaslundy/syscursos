@@ -23,6 +23,7 @@ vi.mock("@/server/services/material-queue-service", () => ({ pendingGenerationBy
 vi.mock("@/server/services/transcript-service", () => ({ findTranscribableLesson: vi.fn(), generateLessonTranscript: vi.fn() }));
 
 import { AGENT_TOOLS, callAgentTool } from "@/server/agent/agent-tools";
+import { runAsAgentStudent } from "@/server/auth/agent-context";
 
 const C = "11111111-1111-4111-8111-111111111111";
 const L = "22222222-2222-4222-8222-222222222222";
@@ -44,6 +45,19 @@ describe("agent tools", () => {
 
     expect(await callAgentTool("list_courses", {})).toMatchObject({ ok: true, data: { courses: [{ courseId: "a", percent: 40 }, { courseId: "d", percent: 0 }] } });
     expect(await callAgentTool("list_courses", { includeFinished: true })).toMatchObject({ data: { courses: [{ courseId: "a" }, { courseId: "b" }, { courseId: "d" }] } });
+  });
+
+  it("list_courses de quiz e revisão esconde o curso que o aluno tirou da Alexa", async () => {
+    const card = (id: string) => ({ id, title: `Curso ${id}`, enrollmentStatus: "AVAILABLE", progress: { completedLessons: 10, totalLessons: 100, percentage: 10 } });
+
+    svc.dashboard.mockResolvedValue({ courses: [card("a"), card("b")] });
+    svc.queue.mockResolvedValue({ due: [{ courseId: "a" }, { courseId: "b" }], fresh: [], dueTotal: 2 });
+
+    const run = (kind: string) => runAsAgentStudent("stu", () => callAgentTool("list_courses", { scope: "all", kind }), ["b"]);
+
+    expect(await run("review")).toMatchObject({ data: { courses: [{ courseId: "a" }] } });
+    expect((await run("review") as { data: { courses: unknown[] } }).data.courses).toHaveLength(1);
+    expect((await run("material") as { data: { courses: unknown[] } }).data.courses).toHaveLength(2);
   });
 
   it("list_courses com scope pending mostra só cursos com pendência; all mostra todos, inclusive concluídos", async () => {

@@ -2,6 +2,7 @@ import { createHmac, randomInt } from "node:crypto";
 
 import { prisma } from "@/lib/db/prisma";
 import { hitGlobal, isLimited } from "@/server/security/rate-limit";
+import { listAvailableCourses } from "@/server/services/study-access";
 import { requireStudentProfileId } from "@/server/services/student-service";
 
 const MAX_LOGIN_ATTEMPTS = 10;
@@ -89,4 +90,25 @@ export async function findStudentByAccess(access: string) {
   const row = await prisma.alexaAccess.findUnique({ where: { id: access }, select: { studentId: true } });
 
   return row ? ((await activeProfile(row.studentId))?.id ?? null) : null;
+}
+
+// Cursos que o aluno tirou da revisão pela Alexa.
+export async function listAlexaHiddenCourseIds(studentId: string) {
+  const rows = await prisma.enrollment.findMany({ where: { studentId, alexaReview: false }, select: { courseId: true } });
+
+  return rows.map((row) => row.courseId);
+}
+
+// Cursos do aluno com a marca "disponível na revisão da Alexa" (padrão: sim).
+export async function listAlexaCourses() {
+  const studentId = await requireStudentProfileId();
+  const [courses, hidden] = await Promise.all([listAvailableCourses(studentId), listAlexaHiddenCourseIds(studentId)]);
+
+  return courses.map((course) => ({ courseId: course.id, title: course.title, enabled: !hidden.includes(course.id) }));
+}
+
+export async function setAlexaCourseReview(courseId: string, enabled: boolean) {
+  const studentId = await requireStudentProfileId();
+
+  await prisma.enrollment.updateMany({ where: { studentId, courseId }, data: { alexaReview: enabled } });
 }

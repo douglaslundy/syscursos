@@ -275,6 +275,8 @@ model Enrollment {
   startsAt  DateTime         @map("starts_at") @db.Timestamptz(6)
   expiresAt DateTime?        @map("expires_at") @db.Timestamptz(6)
   status    EnrollmentStatus @default(ACTIVE)
+  // O aluno escolhe, curso a curso, se ele aparece na revisao pela Alexa.
+  alexaReview Boolean        @default(true) @map("alexa_review")
   createdAt DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt DateTime         @updatedAt @map("updated_at") @db.Timestamptz(6)
   student   StudentProfile   @relation(fields: [studentId], references: [id], onDelete: Cascade)

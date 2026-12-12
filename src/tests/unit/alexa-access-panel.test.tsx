@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-const actions = vi.hoisted(() => ({ generateAlexaCodeAction: vi.fn(), deleteAlexaCodeAction: vi.fn() }));
+const actions = vi.hoisted(() => ({ generateAlexaCodeAction: vi.fn(), deleteAlexaCodeAction: vi.fn(), setAlexaCourseReviewAction: vi.fn() }));
 
 vi.mock("@/server/actions/alexa-actions", () => actions);
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
@@ -33,5 +33,15 @@ describe("AlexaAccessPanel", () => {
     fireEvent.click(screen.getByText("Excluir"));
 
     await waitFor(() => expect(actions.deleteAlexaCodeAction).toHaveBeenCalled());
+  });
+
+  it("lista os cursos marcados e grava a escolha de cada um", async () => {
+    render(<AlexaAccessPanel active courses={[{ courseId: "c1", title: "Excel", enabled: true }, { courseId: "c2", title: "Poker", enabled: false }]} createdAt={null} />);
+    const [excel, poker] = screen.getAllByRole("checkbox") as HTMLInputElement[];
+    expect([excel.checked, poker.checked]).toEqual([true, false]);
+
+    fireEvent.click(excel);
+
+    await waitFor(() => expect(actions.setAlexaCourseReviewAction).toHaveBeenCalledWith("c1", false));
   });
 });

@@ -3,7 +3,7 @@ import { z } from "zod";
 import { authenticateGateway, type AgentChannel } from "@/server/agent/agent-auth";
 import { AGENT_TOOLS, callAgentTool } from "@/server/agent/agent-tools";
 import { runAsAgentStudent } from "@/server/auth/agent-context";
-import { findStudentByAccess, loginByAlexaCode } from "@/server/services/alexa-access-service";
+import { findStudentByAccess, listAlexaHiddenCourseIds, loginByAlexaCode } from "@/server/services/alexa-access-service";
 import { getDisabledFeatures, isFeatureEnabled } from "@/server/services/feature-service";
 import { collectDueAgentReminders } from "@/server/services/reminder-config-service";
 import { hitGlobal } from "@/server/security/rate-limit";
@@ -49,10 +49,10 @@ const withIdentity = (key: string, property: unknown) => (tool: { name: string; 
   inputSchema: { ...tool.inputSchema, properties: { [key]: property, ...tool.inputSchema.properties }, required: [key, ...(tool.inputSchema.required ?? [])] },
 });
 
-async function runForStudent(id: string | number, studentId: string, name: string, args: Record<string, unknown>) {
+async function runForStudent(id: string | number, studentId: string, name: string, args: Record<string, unknown>, hiddenCourseIds: string[] = []) {
   if (!(await hitGlobal(`agent-phone:${studentId}`, MAX_CALLS_PER_PHONE_PER_MINUTE, 60_000))) return toolResult(id, { error: "rate_limited" }, true);
 
-  const result = await runAsAgentStudent(studentId, () => callAgentTool(name, args));
+  const result = await runAsAgentStudent(studentId, () => callAgentTool(name, args), hiddenCourseIds);
 
   return toolResult(id, result.ok ? result.data : { error: result.error, ...(result.details ? { details: result.details } : {}) }, !result.ok);
 }
@@ -77,7 +77,7 @@ async function callAlexaTool(id: string | number, name: string, args: Record<str
 
   const studentId = typeof access === "string" ? await findStudentByAccess(access) : null;
 
-  return studentId ? runForStudent(id, studentId, name, rest) : toolResult(id, { error: "not_linked" }, true);
+  return studentId ? runForStudent(id, studentId, name, rest, await listAlexaHiddenCourseIds(studentId)) : toolResult(id, { error: "not_linked" }, true);
 }
 
 async function callTool(id: string | number, channel: AgentChannel, name: string, rawArgs: unknown) {

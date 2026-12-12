@@ -5,7 +5,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const db = vi.hoisted(() => ({
   rateLimitEvent: { count: vi.fn(), create: vi.fn(), deleteMany: vi.fn() },
   alexaAccess: { create: vi.fn(), deleteMany: vi.fn(), findUnique: vi.fn() },
-  studentProfile: { findUnique: vi.fn() }
+  studentProfile: { findUnique: vi.fn() },
+  enrollment: { updateMany: vi.fn(), findMany: vi.fn() }
 }));
 const rate = vi.hoisted(() => ({ hitGlobal: vi.fn(), isLimited: vi.fn() }));
 const student = vi.hoisted(() => ({ requireStudentProfileId: vi.fn() }));
@@ -13,6 +14,7 @@ const student = vi.hoisted(() => ({ requireStudentProfileId: vi.fn() }));
 vi.mock("@/lib/db/prisma", () => ({ prisma: db }));
 vi.mock("@/server/security/rate-limit", () => ({ hitGlobal: rate.hitGlobal, isLimited: rate.isLimited }));
 vi.mock("@/server/services/student-service", () => student);
+vi.mock("@/server/services/study-access", () => ({ listAvailableCourses: vi.fn() }));
 
 import { deleteAlexaCode, findStudentByAccess, generateAlexaCode, getAlexaStatus, loginByAlexaCode } from "@/server/services/alexa-access-service";
 
@@ -161,5 +163,24 @@ describe("limite total de códigos errados", () => {
     db.rateLimitEvent.count.mockResolvedValue(29);
     expect(await isLimited("k", 30, HOUR)).toBe(false);
     expect(db.rateLimitEvent.create).not.toHaveBeenCalled();
+  });
+});
+
+describe("cursos na revisão da Alexa", () => {
+  it("setAlexaCourseReview grava só na matrícula do próprio aluno", async () => {
+    const { setAlexaCourseReview } = await import("@/server/services/alexa-access-service");
+    db.enrollment.updateMany.mockResolvedValue({ count: 1 });
+
+    await setAlexaCourseReview("c1", false);
+
+    expect(db.enrollment.updateMany).toHaveBeenCalledWith({ where: { studentId: "stu-1", courseId: "c1" }, data: { alexaReview: false } });
+  });
+
+  it("listAlexaHiddenCourseIds devolve os cursos desmarcados", async () => {
+    const { listAlexaHiddenCourseIds } = await import("@/server/services/alexa-access-service");
+    db.enrollment.findMany.mockResolvedValue([{ courseId: "c2" }]);
+
+    expect(await listAlexaHiddenCourseIds("stu-1")).toEqual(["c2"]);
+    expect(db.enrollment.findMany).toHaveBeenCalledWith({ where: { studentId: "stu-1", alexaReview: false }, select: { courseId: true } });
   });
 });
