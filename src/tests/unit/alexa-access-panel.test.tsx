@@ -1,0 +1,37 @@
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+const actions = vi.hoisted(() => ({ generateAlexaCodeAction: vi.fn(), deleteAlexaCodeAction: vi.fn() }));
+
+vi.mock("@/server/actions/alexa-actions", () => actions);
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
+
+import { AlexaAccessPanel } from "@/components/student/alexa-access-panel";
+
+afterEach(() => {
+  cleanup();
+  vi.resetAllMocks();
+});
+
+describe("AlexaAccessPanel", () => {
+  it("sem código: gera e mostra o código uma vez, com o aviso", async () => {
+    actions.generateAlexaCodeAction.mockResolvedValue({ code: "134792" });
+    render(<AlexaAccessPanel active={false} createdAt={null} />);
+    expect(screen.queryByText("Excluir")).toBeNull();
+
+    fireEvent.click(screen.getByText("Gerar codigo"));
+
+    await waitFor(() => expect(screen.getByTestId("alexa-code").textContent).toBe("134792"));
+    expect(screen.getByText(/nao sera mostrado de novo/)).toBeTruthy();
+  });
+
+  it("com código: mostra a data, renovar e excluir; excluir chama a ação", async () => {
+    render(<AlexaAccessPanel active createdAt="2026-12-11T15:00:00.000Z" />);
+    expect(screen.getByText(/11\/12\/2026/)).toBeTruthy();
+    expect(screen.getByText("Renovar codigo")).toBeTruthy();
+
+    fireEvent.click(screen.getByText("Excluir"));
+
+    await waitFor(() => expect(actions.deleteAlexaCodeAction).toHaveBeenCalled());
+  });
+});

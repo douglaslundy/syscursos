@@ -12,6 +12,7 @@ const request = (authorization?: string) => new Request("http://x/api/mcp", { me
 beforeEach(() => {
   vi.resetAllMocks();
   process.env.AGENT_API_TOKEN = TOKEN;
+  delete process.env.ALEXA_AGENT_TOKEN;
   rate.hitGlobal.mockResolvedValue(true);
 });
 
@@ -35,6 +36,22 @@ describe("authenticateGateway", () => {
   });
 
   it("ok com o token certo", async () => {
-    expect(await authenticateGateway(request(`Bearer ${TOKEN}`))).toEqual({ ok: true });
+    expect(await authenticateGateway(request(`Bearer ${TOKEN}`))).toEqual({ ok: true, channel: "whatsapp" });
+  });
+
+  it("cada token entra no seu canal", async () => {
+    process.env.ALEXA_AGENT_TOKEN = "a".repeat(40);
+
+    expect(await authenticateGateway(request(`Bearer ${"a".repeat(40)}`))).toEqual({ ok: true, channel: "alexa" });
+    expect(await authenticateGateway(request(`Bearer ${TOKEN}`))).toEqual({ ok: true, channel: "whatsapp" });
+    expect(rate.hitGlobal).toHaveBeenCalledWith("agent-mcp:alexa", 300, 60_000);
+  });
+
+  it("um canal funciona sem o token do outro", async () => {
+    delete process.env.AGENT_API_TOKEN;
+    process.env.ALEXA_AGENT_TOKEN = "a".repeat(40);
+
+    expect(await authenticateGateway(request(`Bearer ${"a".repeat(40)}`))).toEqual({ ok: true, channel: "alexa" });
+    expect(await authenticateGateway(request(`Bearer ${TOKEN}`))).toMatchObject({ ok: false, status: 401 });
   });
 });
