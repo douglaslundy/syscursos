@@ -107,6 +107,14 @@ export async function listAlexaCourses() {
   return courses.map((course) => ({ courseId: course.id, title: course.title, enabled: !hidden.includes(course.id) }));
 }
 
+// Estado do curso na revisão da Alexa; null se o aluno não está matriculado.
+export async function getAlexaCourseReview(courseId: string) {
+  const studentId = await requireStudentProfileId();
+  const row = await prisma.enrollment.findFirst({ where: { studentId, courseId }, select: { alexaReview: true } });
+
+  return row ? row.alexaReview : null;
+}
+
 export async function setAlexaCourseReview(courseId: string, enabled: boolean) {
   const studentId = await requireStudentProfileId();
 

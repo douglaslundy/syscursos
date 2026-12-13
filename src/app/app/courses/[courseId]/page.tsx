@@ -4,10 +4,12 @@ import { CalendarDays, CheckCircle2, Circle, PlayCircle } from "lucide-react";
 import { ContinueLessonBlock } from "@/components/student/continue-lesson-block";
 import { CourseCertificate } from "@/components/student/course-certificate";
 import { CourseBlocked } from "@/components/student/course-blocked";
+import { AlexaCourseSwitch } from "@/components/student/alexa-course-switch";
 import { CourseScheduleMode } from "@/components/student/course-schedule-mode";
 import { FavoriteButton } from "@/components/student/favorite-button";
 import { EmptyState } from "@/components/student/empty-state";
 import { ProgressBar } from "@/components/student/progress-bar";
+import { getAlexaCourseReview } from "@/server/services/alexa-access-service";
 import { getCertificateState } from "@/server/services/certificate-service";
 import { getCourseFavoriteState } from "@/server/services/favorite-service";
 import { getCourseScheduleMode } from "@/server/services/study-plan-service";
@@ -23,7 +25,7 @@ type StudentCoursePageProps = {
 export default async function StudentCoursePage(props: { params: Promise<StudentCoursePageProps["params"]> }) {
   const params = await props.params;
   const { courseId } = studentCourseParamsSchema.parse(params);
-  const [data, isFavorite, scheduleMode, certificate] = await Promise.all([
+  const [data, isFavorite, scheduleMode, certificate, alexaReview] = await Promise.all([
     getStudentCourse(courseId),
     getCourseFavoriteState(courseId),
     getCourseScheduleMode(courseId),
@@ -32,6 +34,7 @@ export default async function StudentCoursePage(props: { params: Promise<Student
       console.error("Certificate state failed to load.", error);
       return null;
     }),
+    getAlexaCourseReview(courseId),
   ]);
 
   if (data.status !== "AVAILABLE") {
@@ -75,6 +78,7 @@ export default async function StudentCoursePage(props: { params: Promise<Student
             >
               Flashcards para Anki
             </a>
+            {alexaReview === null ? null : <AlexaCourseSwitch courseId={courseId} enabled={alexaReview} />}
           </div>
           {scheduleMode && data.modules.length > 1 ? <CourseScheduleMode courseId={courseId} mode={scheduleMode} /> : null}
           <p className="mt-3 max-w-3xl text-sm leading-6 text-copy-secondary">
