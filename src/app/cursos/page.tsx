@@ -50,7 +50,7 @@ export default async function PublicCoursesPage(props: { searchParams: Promise<P
               >
                 {course.coverImageUrl ? (
                   // eslint-disable-next-line @next/next/no-img-element
-                  <img alt="" className="aspect-video w-full object-cover" src={course.coverImageUrl} />
+                  <img alt="" className="aspect-video w-full object-contain" src={course.coverImageUrl} />
                 ) : null}
                 <div className="flex flex-1 flex-col gap-2 p-4">
                   <h2 className="font-semibold">{course.title}</h2>
