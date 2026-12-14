@@ -70,6 +70,10 @@ async function pendingCounts(kind: "quiz" | "review" | "material" | "generate", 
 
 async function runStartSession(args: z.infer<typeof startSession>): Promise<AgentToolResult> {
   const courseId = args.courseId ?? null;
+
+  // Na Alexa há cursos desmarcados: a sessão "geral" os incluiria, então o curso é sempre escolhido antes.
+  if (!courseId && getAgentHiddenCourseIds().size > 0) return fail("course_required");
+
   const limit = args.count ?? DEFAULT_QUIZ_QUESTIONS;
   const options = { onlyDue: args.scope === "pending" };
 
@@ -130,7 +134,7 @@ export const AGENT_TOOLS: AgentTool[] = [
   {
     name: "start_session",
     description:
-      "Inicia uma sessão de estudo e devolve as perguntas SEM o gabarito. Cada pergunta/cartão traz `display`: o texto JÁ PRONTO para o aluno (número/total, curso - aula, contexto e alternativas) — envie `display` exatamente como veio, sem cortar o curso/aula nem o contexto. kind: quiz ou review. format: choice = múltipla escolha (corrigir depois com submit_quiz); deck = baralho (pergunta aberta; usar answer_card e rate_card). scope: pending = só o que está pendente/vencido/novo; all = inclui o que já foi respondido mesmo fora do prazo. Sem courseId = todos os cursos em andamento (geral). Erro none_pending = nada pendente; ofereça scope all.",
+      "Inicia uma sessão de estudo e devolve as perguntas SEM o gabarito. Cada pergunta/cartão traz `display`: o texto JÁ PRONTO para o aluno (número/total, curso - aula, contexto e alternativas) — envie `display` exatamente como veio, sem cortar o curso/aula nem o contexto. kind: quiz ou review. format: choice = múltipla escolha (corrigir depois com submit_quiz); deck = baralho (pergunta aberta; usar answer_card e rate_card). scope: pending = só o que está pendente/vencido/novo; all = inclui o que já foi respondido mesmo fora do prazo. Sem courseId = todos os cursos em andamento (geral); na Alexa o courseId é obrigatório (erro course_required: pergunte o curso). Erro none_pending = nada pendente; ofereça scope all.",
     inputSchema: {
       type: "object",
       properties: {
@@ -300,6 +304,12 @@ export const AGENT_TOOLS: AgentTool[] = [
 // next/navigation lança erros com digest NEXT_REDIRECT / NEXT_NOT_FOUND quando o service nega acesso.
 const nextErrorOf = (error: unknown) => (typeof error === "object" && error !== null && "digest" in error ? String((error as { digest: unknown }).digest) : "");
 
+const courseIdsOf = (args: unknown): string[] => {
+  const a = (args ?? {}) as { courseId?: unknown; ref?: { courseId?: unknown }; refs?: Array<{ courseId?: unknown }> };
+
+  return [a.courseId, a.ref?.courseId, ...(a.refs ?? []).map((item) => item.courseId)].filter((value): value is string => typeof value === "string");
+};
+
 export async function callAgentTool(name: string, rawArgs: unknown): Promise<AgentToolResult> {
   const tool = AGENT_TOOLS.find((item) => item.name === name);
 
@@ -309,6 +319,9 @@ export async function callAgentTool(name: string, rawArgs: unknown): Promise<Age
   const parsed = tool.schema.safeParse(rawArgs ?? {});
 
   if (!parsed.success) return { ok: false, error: "invalid_input", details: parsed.error.issues.map((issue) => `${issue.path.join(".")} ${issue.message}`).join("; ") };
+
+  // Na Alexa, curso desmarcado não é acessível por nenhuma ferramenta, mesmo que o agente já tenha o id.
+  if (courseIdsOf(parsed.data).some((courseId) => getAgentHiddenCourseIds().has(courseId))) return fail("forbidden");
 
   try {
     return await tool.run(parsed.data as never);

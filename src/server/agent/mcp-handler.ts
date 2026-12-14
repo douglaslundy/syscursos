@@ -111,6 +111,10 @@ async function callTool(id: string | number, channel: AgentChannel, name: string
   return runForStudent(id, studentId, name, rest);
 }
 
+// Fluxo de conversa pedido pelo aluno: primeiro o curso, depois a atividade.
+const INSTRUCTIONS =
+  "Ao começar, chame list_courses (sem scope) e pergunte QUAL curso o aluno quer; só depois da escolha pergunte o que fazer: revisão, quiz, resumo, mapa mental etc. Use sempre o courseId escolhido nas ferramentas seguintes. Nunca ofereça um curso que list_courses não devolveu.";
+
 export async function handleMcpPost(request: Request): Promise<Response> {
   const auth = await authenticateGateway(request);
 
@@ -141,7 +145,7 @@ export async function handleMcpPost(request: Request): Promise<Response> {
       const asked = (params as { protocolVersion?: unknown } | undefined)?.protocolVersion;
       const protocolVersion = typeof asked === "string" && SUPPORTED.includes(asked) ? asked : SUPPORTED[0];
 
-      return json({ jsonrpc: "2.0", id, result: { protocolVersion, capabilities: { tools: {} }, serverInfo: { name: "syscursos", version: "1.1.0" } } });
+      return json({ jsonrpc: "2.0", id, result: { protocolVersion, capabilities: { tools: {} }, serverInfo: { name: "syscursos", version: "1.1.0" }, instructions: INSTRUCTIONS } });
     }
     case "ping":
       return json({ jsonrpc: "2.0", id, result: {} });

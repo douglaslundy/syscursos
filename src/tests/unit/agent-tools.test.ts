@@ -61,6 +61,15 @@ describe("agent tools", () => {
     expect((await runAsAgentStudent("stu", () => callAgentTool("list_courses", {}), ["b"]) as { data: { courses: unknown[] } }).data.courses).toHaveLength(1);
   });
 
+  it("na Alexa, curso desmarcado é negado em qualquer ferramenta e a sessão geral exige escolher o curso", async () => {
+    const uid = "11111111-1111-4111-8111-111111111111";
+    const run = (name: string, args: object) => runAsAgentStudent("stu", () => callAgentTool(name, args), [uid]);
+
+    expect(await run("list_lessons", { courseId: uid })).toEqual({ ok: false, error: "forbidden" });
+    expect(await run("get_material", { courseId: uid, lessonId: uid, kind: "summary" })).toEqual({ ok: false, error: "forbidden" });
+    expect(await run("start_session", { kind: "quiz", format: "choice", scope: "all" })).toEqual({ ok: false, error: "course_required" });
+  });
+
   it("list_courses com scope pending mostra só cursos com pendência; all mostra todos, inclusive concluídos", async () => {
     const card = (id: string, percentage: number) => ({ id, title: `Curso ${id}`, enrollmentStatus: "AVAILABLE", progress: { completedLessons: percentage, totalLessons: 100, percentage } });
 
