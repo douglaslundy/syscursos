@@ -47,7 +47,7 @@ describe("agent tools", () => {
     expect(await callAgentTool("list_courses", { includeFinished: true })).toMatchObject({ data: { courses: [{ courseId: "a" }, { courseId: "b" }, { courseId: "d" }] } });
   });
 
-  it("list_courses de quiz e revisão esconde o curso que o aluno tirou da Alexa", async () => {
+  it("list_courses esconde, em qualquer tipo (quiz, revisão, resumos), o curso que o aluno tirou da Alexa", async () => {
     const card = (id: string) => ({ id, title: `Curso ${id}`, enrollmentStatus: "AVAILABLE", progress: { completedLessons: 10, totalLessons: 100, percentage: 10 } });
 
     svc.dashboard.mockResolvedValue({ courses: [card("a"), card("b")] });
@@ -57,7 +57,8 @@ describe("agent tools", () => {
 
     expect(await run("review")).toMatchObject({ data: { courses: [{ courseId: "a" }] } });
     expect((await run("review") as { data: { courses: unknown[] } }).data.courses).toHaveLength(1);
-    expect((await run("material") as { data: { courses: unknown[] } }).data.courses).toHaveLength(2);
+    expect((await run("material") as { data: { courses: unknown[] } }).data.courses).toHaveLength(1);
+    expect((await runAsAgentStudent("stu", () => callAgentTool("list_courses", {}), ["b"]) as { data: { courses: unknown[] } }).data.courses).toHaveLength(1);
   });
 
   it("list_courses com scope pending mostra só cursos com pendência; all mostra todos, inclusive concluídos", async () => {

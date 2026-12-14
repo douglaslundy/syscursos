@@ -113,9 +113,8 @@ export const AGENT_TOOLS: AgentTool[] = [
     run: async (args: z.infer<typeof listCourses>) => {
       const { courses } = await getStudentDashboard();
       const hidden = getAgentHiddenCourseIds();
-      // Na Alexa, quiz e revisão só mostram os cursos que o aluno marcou para revisão.
-      const reviewOnly = args.kind === "quiz" || args.kind === "review";
-      const available = courses.filter((course) => course.enrollmentStatus === "AVAILABLE" && !(reviewOnly && hidden.has(course.id)));
+      // Na Alexa, qualquer fluxo (quiz, revisão, resumos, geração) só mostra os cursos que o aluno marcou.
+      const available = courses.filter((course) => course.enrollmentStatus === "AVAILABLE" && !hidden.has(course.id));
       const shape = (course: (typeof available)[number], pending?: number) => ({ courseId: course.id, title: course.title, percent: course.progress.percentage, completedLessons: course.progress.completedLessons, totalLessons: course.progress.totalLessons, ...(pending === undefined ? {} : { pending }) });
 
       if (!args.scope || !args.kind) return ok({ courses: available.filter((course) => args.includeFinished || course.progress.percentage < 100).map((course) => shape(course)) });
