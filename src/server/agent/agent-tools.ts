@@ -104,7 +104,7 @@ export const AGENT_TOOLS: AgentTool[] = [
   {
     name: "list_courses",
     description:
-      "Lista os cursos do aluno com a porcentagem de conclusão. Sem scope: só cursos em andamento (menos de 100%), cada um com `available` (review = cartões para revisar, quiz = perguntas, study = aulas com material para resumo/mapa mental/flashcards, generate = aulas em que dá para gerar material); só ofereça ao aluno o que for maior que zero. Com scope + kind (use depois de perguntar ao aluno o escopo, ANTES de escolher curso): scope pending = só cursos que têm algo pendente para aquele kind (campo pending = quantidade); scope all = TODOS os cursos, inclusive concluídos. kind: quiz (perguntas novas ou vencidas), review (cartões vencidos/novos), generate (aulas concluídas sem material), material (cursos com aulas concluídas).",
+      "Lista os cursos do aluno com a porcentagem de conclusão. Sem scope: só cursos em andamento (menos de 100%), cada um com `available` (review = cartões para revisar, quiz = perguntas, study = aulas com material para resumo/mapa mental/flashcards, generate = aulas em que dá para gerar material); só ofereça ao aluno o que for maior que zero. Com scope + kind (só se o aluno pedir explicitamente uma lista filtrada; nunca para abrir a conversa): scope pending = só cursos que têm algo pendente para aquele kind (campo pending = quantidade); scope all = TODOS os cursos, inclusive concluídos. kind: quiz (perguntas novas ou vencidas), review (cartões vencidos/novos), generate (aulas concluídas sem material), material (cursos com aulas concluídas).",
     inputSchema: {
       type: "object",
       properties: {

@@ -41,6 +41,14 @@ describe("mcp pelo canal da Alexa", () => {
     expect(result.tools[1].inputSchema.required).toEqual(["access"]);
   });
 
+  it("tools/list manda perguntar o curso primeiro e não manda perguntar escopo antes do curso", async () => {
+    const { result } = await (await handleMcpPost(post("tools/list"))).json();
+    const text = result.tools[1].description as string;
+
+    expect(text).toMatch(/PRIMEIRA AÇÃO OBRIGATÓRIA/);
+    expect(text).not.toMatch(/ANTES de escolher curso/);
+  });
+
   it("passa à tool os cursos que o aluno tirou da revisão da Alexa", async () => {
     alexa.listAlexaHiddenCourseIds.mockResolvedValue(["c2"]);
 

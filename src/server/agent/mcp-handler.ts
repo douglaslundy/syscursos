@@ -43,9 +43,13 @@ const rpcError = (id: string | number | null, code: number, text: string, status
 const toolResult = (id: string | number, payload: unknown, isError: boolean) => json({ jsonrpc: "2.0", id, result: { isError, content: [{ type: "text", text: JSON.stringify(payload) }] } });
 
 // Toda tool recebe a identificação do aluno (phone ou access); ela é removida antes de a tool validar a própria entrada.
-const withIdentity = (key: string, property: unknown) => (tool: { name: string; description: string; inputSchema: { type: "object"; properties: Record<string, unknown>; required?: string[] } }) => ({
+// A Alexa decide pelo texto das ferramentas: toda descrição repete a regra "curso primeiro".
+const COURSE_FIRST = "PRIMEIRA AÇÃO OBRIGATÓRIA DA CONVERSA: chame esta ferramenta (sem scope/kind) e pergunte ao aluno QUAL curso quer estudar, antes de falar de revisão, quiz, resumo ou flashcards.";
+const COURSE_FIRST_SHORT = "Só use depois que o aluno escolheu o curso (list_courses); nunca ofereça atividades antes do curso.";
+
+const withIdentity =(key: string, property: unknown) => (tool: { name: string; description: string; inputSchema: { type: "object"; properties: Record<string, unknown>; required?: string[] } }) => ({
   name: tool.name,
-  description: tool.description,
+  description: `${tool.name === "list_courses" ? COURSE_FIRST : COURSE_FIRST_SHORT} ${tool.description}`,
   inputSchema: { ...tool.inputSchema, properties: { [key]: property, ...tool.inputSchema.properties }, required: [key, ...(tool.inputSchema.required ?? [])] },
 });
 
