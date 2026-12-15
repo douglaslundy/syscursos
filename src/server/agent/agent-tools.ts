@@ -104,7 +104,7 @@ export const AGENT_TOOLS: AgentTool[] = [
   {
     name: "list_courses",
     description:
-      "Lista os cursos do aluno com a porcentagem de conclusão. Sem scope: só cursos em andamento (menos de 100%). Com scope + kind (use depois de perguntar ao aluno o escopo, ANTES de escolher curso): scope pending = só cursos que têm algo pendente para aquele kind (campo pending = quantidade); scope all = TODOS os cursos, inclusive concluídos. kind: quiz (perguntas novas ou vencidas), review (cartões vencidos/novos), generate (aulas concluídas sem material), material (cursos com aulas concluídas).",
+      "Lista os cursos do aluno com a porcentagem de conclusão. Sem scope: só cursos em andamento (menos de 100%), cada um com `available` (review = cartões para revisar, quiz = perguntas, study = aulas com material para resumo/mapa mental/flashcards, generate = aulas em que dá para gerar material); só ofereça ao aluno o que for maior que zero. Com scope + kind (use depois de perguntar ao aluno o escopo, ANTES de escolher curso): scope pending = só cursos que têm algo pendente para aquele kind (campo pending = quantidade); scope all = TODOS os cursos, inclusive concluídos. kind: quiz (perguntas novas ou vencidas), review (cartões vencidos/novos), generate (aulas concluídas sem material), material (cursos com aulas concluídas).",
     inputSchema: {
       type: "object",
       properties: {
@@ -121,7 +121,14 @@ export const AGENT_TOOLS: AgentTool[] = [
       const available = courses.filter((course) => course.enrollmentStatus === "AVAILABLE" && !hidden.has(course.id));
       const shape = (course: (typeof available)[number], pending?: number) => ({ courseId: course.id, title: course.title, percent: course.progress.percentage, completedLessons: course.progress.completedLessons, totalLessons: course.progress.totalLessons, ...(pending === undefined ? {} : { pending }) });
 
-      if (!args.scope || !args.kind) return ok({ courses: available.filter((course) => args.includeFinished || course.progress.percentage < 100).map((course) => shape(course)) });
+      if (!args.scope || !args.kind) {
+        const open = available.filter((course) => args.includeFinished || course.progress.percentage < 100);
+        const [review, quiz, generate] = await Promise.all((["review", "quiz", "generate"] as const).map((kind) => pendingCounts(kind, open)));
+
+        // `available` é o que o aluno pode fazer naquele curso agora; o agente só oferece o que for maior que zero.
+        // shortcut: study = aulas concluídas menos as que ainda faltam gerar; é aproximação (aula com material parcial conta como a gerar). Melhorar quando houver contagem real de material pronto.
+        return ok({ courses: open.map((course) => ({ ...shape(course), available: { review: review.get(course.id) ?? 0, quiz: quiz.get(course.id) ?? 0, study: Math.max(0, course.progress.completedLessons - (generate.get(course.id) ?? 0)), generate: generate.get(course.id) ?? 0 } })) });
+      }
 
       const counts = await pendingCounts(args.kind, available);
       // Em "generate" cada curso traz SÓ as aulas concluídas com algo por gerar (e o que falta), nunca todas as aulas.

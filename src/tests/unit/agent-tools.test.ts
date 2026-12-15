@@ -12,10 +12,11 @@ const svc = vi.hoisted(() => ({
   generate: vi.fn(),
   chat: vi.fn(),
   pendingGen: vi.fn(),
+  pendingQuiz: vi.fn(),
 }));
 
 vi.mock("@/server/services/student-service", () => ({ getStudentDashboard: svc.dashboard, getStudentCourse: vi.fn() }));
-vi.mock("@/server/services/course-quiz-service", () => ({ startCourseQuiz: svc.startQuiz, startCourseDeck: svc.startDeck, submitCourseQuiz: svc.submit, checkCourseQuizAnswer: svc.check }));
+vi.mock("@/server/services/course-quiz-service", () => ({ startCourseQuiz: svc.startQuiz, startCourseDeck: svc.startDeck, submitCourseQuiz: svc.submit, checkCourseQuizAnswer: svc.check, countPendingQuizByCourse: svc.pendingQuiz }));
 vi.mock("@/server/services/review-service", () => ({ getReviewQueue: svc.queue, findReviewCard: svc.findCard, reviewCard: svc.review }));
 vi.mock("@/server/services/ai/ai-content-service", () => ({ generateAiContent: svc.generate, listLessonAiItems: vi.fn() }));
 vi.mock("@/server/services/ai/chat-service", () => ({ askLessonChat: svc.chat }));
@@ -28,7 +29,12 @@ import { runAsAgentStudent } from "@/server/auth/agent-context";
 const C = "11111111-1111-4111-8111-111111111111";
 const L = "22222222-2222-4222-8222-222222222222";
 
-beforeEach(() => vi.resetAllMocks());
+beforeEach(() => {
+  vi.resetAllMocks();
+  svc.queue.mockResolvedValue({ due: [], fresh: [], dueTotal: 0 });
+  svc.pendingQuiz.mockResolvedValue(new Map());
+  svc.pendingGen.mockResolvedValue(new Map());
+});
 
 describe("agent tools", () => {
   it("expõe nomes únicos com schema de objeto", () => {
@@ -195,5 +201,18 @@ describe("agent tools", () => {
     vi.spyOn(console, "error").mockImplementation(() => undefined);
 
     expect(await callAgentTool("list_courses", {})).toEqual({ ok: false, error: "internal_error" });
+  });
+  it("list_courses diz, por curso, o que há para estudar (revisão, quiz, material pronto) e o que dá para gerar", async () => {
+    const card = (id: string, completed: number) => ({ id, title: `Curso ${id}`, enrollmentStatus: "AVAILABLE", progress: { completedLessons: completed, totalLessons: 100, percentage: 10 } });
+
+    svc.dashboard.mockResolvedValue({ courses: [card("a", 5), card("b", 3)] });
+    svc.queue.mockResolvedValue({ due: [{ courseId: "a" }, { courseId: "a" }], fresh: [], dueTotal: 2 });
+    svc.pendingQuiz.mockResolvedValue(new Map([["a", 4]]));
+    svc.pendingGen.mockResolvedValue(new Map([["b", [{ title: "x", missing: ["summary"] }, { title: "y", missing: ["summary"] }, { title: "z", missing: ["summary"] }]]]));
+
+    const { data } = (await callAgentTool("list_courses", {})) as { data: { courses: Array<{ courseId: string; available: object }> } };
+
+    expect(data.courses[0]).toMatchObject({ courseId: "a", available: { review: 2, quiz: 4, study: 5, generate: 0 } });
+    expect(data.courses[1]).toMatchObject({ courseId: "b", available: { review: 0, quiz: 0, study: 0, generate: 3 } });
   });
 });

@@ -113,7 +113,7 @@ async function callTool(id: string | number, channel: AgentChannel, name: string
 
 // Fluxo de conversa pedido pelo aluno: primeiro o curso, depois a atividade.
 const INSTRUCTIONS =
-  "Ao começar, chame list_courses (sem scope) e pergunte QUAL curso o aluno quer; só depois da escolha pergunte o que fazer: revisão, quiz, resumo, mapa mental etc. Use sempre o courseId escolhido nas ferramentas seguintes. Nunca ofereça um curso que list_courses não devolveu.";
+  "REGRA DE ABERTURA: na primeira mensagem do aluno, antes de qualquer outra coisa, chame list_courses (sem scope) e pergunte QUAL curso ele quer estudar, listando só os cursos devolvidos. Nunca comece oferecendo revisão, quiz, resumo ou flashcards. Depois da escolha, use o campo `available` daquele curso e ofereça SÓ o que for maior que zero: review (revisão por cartões), quiz, study (resumo, mapa mental, flashcards das aulas concluídas). Não cite o que estiver em zero. Se review, quiz e study estiverem todos em zero, diga que não há nada para estudar agora e pergunte se ele quer gerar material (generate > 0); se generate também for zero, diga que ele precisa concluir aulas primeiro. Use sempre o courseId escolhido nas ferramentas seguintes. Nunca ofereça um curso que list_courses não devolveu.";
 
 export async function handleMcpPost(request: Request): Promise<Response> {
   const auth = await authenticateGateway(request);
